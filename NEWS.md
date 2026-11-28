@@ -1,3 +1,7 @@
+# eolas 1.14.2
+
+* Maintainer and author is now Phil Donovan <phil@eolas.nz>.
+
 # eolas 1.14.1
 
 * **Retries.** Requests that get HTTP 429 or a 5xx are now retried up to 3 attempts in
