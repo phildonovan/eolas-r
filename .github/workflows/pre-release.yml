@@ -19,6 +19,9 @@ jobs:
       - name: Client contract matrix
         run: Rscript scripts/check_client_contract.R
 
+      - name: Catalogue snapshot is current (hard gate)
+        run: Rscript scripts/regen_catalog_snapshot.R --check
+
       - name: R CMD check
         run: |
           R CMD build --no-manual .

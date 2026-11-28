@@ -1,6 +1,6 @@
 name: Catalog drift detector
 
-# Pings when the live eolas.fyi catalog has gained/lost datasets vs the
+# Pings when the live eolas.nz catalog has gained/lost datasets vs the
 # baseline snapshot we shipped in inst/catalog_snapshot.json. Opens (or
 # updates) a single tracking issue rather than spamming.
 
@@ -31,7 +31,7 @@ jobs:
           baseline_date = base["snapshot_date"]
 
           req = urllib.request.Request(
-              "https://api.eolas.fyi/v1/datasets",
+              "https://api.eolas.nz/v1/datasets",
               # Cloudflare bot-blocks the default urllib UA (403) — every run
               # since 2026-07-13 failed on this line. Identify honestly.
               headers={"User-Agent": "Mozilla/5.0 (compatible; eolas-catalog-drift/1.0)"},
@@ -80,7 +80,7 @@ jobs:
         run: |
           set -euo pipefail
           TITLE="Catalog drift: ${BASE_COUNT} → ${NEW_COUNT} datasets"
-          BODY=$(printf 'The live API catalog has drifted from the shipped baseline.\n\n%s\n\n---\n\nIf this delta warrants a release: bump version in DESCRIPTION, regenerate `inst/catalog_snapshot.json` from the live API, commit, tag, push.\n' "$SUMMARY")
+          BODY=$(printf 'The live API catalog has drifted from the shipped baseline.\n\n%s\n\n---\n\nIf this delta warrants a release: bump version in DESCRIPTION, run `Rscript scripts/regen_catalog_snapshot.R`, commit, tag, push. The pre-release and release-tag workflows fail until the snapshot is current.\n' "$SUMMARY")
 
           EXISTING=$(gh issue list --label catalog-drift --state open --json number --jq '.[0].number' || true)
           if [ -n "$EXISTING" ]; then
