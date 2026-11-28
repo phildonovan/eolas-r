@@ -28,8 +28,22 @@ jobs:
             echo "::warning::Python package version ($py_ver) differs from tag ($expected)"
           fi
 
+  catalog-snapshot:
+    # Hard gate: a release must ship a current dataset-name snapshot.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: release
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          needs: check
+      - name: Catalogue snapshot is current
+        run: Rscript scripts/regen_catalog_snapshot.R --check
+
   smoke:
-    needs: version-parity
+    needs: [version-parity, catalog-snapshot]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5

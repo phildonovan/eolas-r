@@ -267,12 +267,15 @@ eolas_get_key_internal <- function() {
          .keyring_get() %or_empty%
          .config_file_get_key()
   if (is.null(key) || !nzchar(key)) {
-    stop(
-      "No API key found. ",
-      "Call eolas_key_save() to store it in the OS keyring, ",
-      "or set the EOLAS_API_KEY environment variable. ",
-      "Get a free key at https://eolas.nz/signup",
-      call. = FALSE
+    rlang::abort(
+      paste0(
+        "No API key found. ",
+        "Call eolas_key_save() to store it in the OS keyring, ",
+        "or set the EOLAS_API_KEY environment variable. ",
+        "Get a free key at https://eolas.nz/signup"
+      ),
+      class = c("eolas_auth_error", "eolas_error"),
+      call = NULL
     )
   }
   key
