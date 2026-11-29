@@ -92,7 +92,7 @@ eolas_table_physical_name <- function(namespace, table) {
   }
   loaded <- format(as.POSIXct(loaded_at, tz = "UTC"), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
   lines <- c(
-    paste0("eolas official reader copy — ", namespace, ".", table),
+    paste0("eolas official reader copy \u2014 ", namespace, ".", table),
     paste0("Attribution: ", attribution),
     licence_line,
     source_stmt
