@@ -1,3 +1,7 @@
+# eolas 1.15.0
+
+* Official Enterprise reader: a Postgres store behind `eolas_get()`, selected with `EOLAS_STORE=postgres` and `EOLAS_POSTGRES_URI`. If the URI is missing, the client fails clearly and does not fall back to the file library. RPostgres is in Suggests. Official reads require a live, organisation-bound Enterprise key, cached for 4 hours, and fail closed on a rolled-back wall clock. `eolas_get()` pushes down `start` / `end` / `limit` and resolves physical names through the official manifest. `eolas_official_load()` writes a snapshot (data frame) under `pg_advisory_xact_lock`, with catalog and NOTICE rows. `eolas_sync_bulk` and `eolas_get_local` are not Enterprise-gated.
+
 # eolas 1.14.2
 
 * Maintainer and author is now Phil Donovan <phil@eolas.nz>.
