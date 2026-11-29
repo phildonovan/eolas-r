@@ -358,6 +358,11 @@ eolas_get <- function(name, start = NULL, end = NULL, limit = NULL,
     )
   }
 
+  official <- .eolas_try_official_get(name, start = start, end = end, limit = limit)
+  if (!is.null(official)) {
+    return(official)
+  }
+
   limits <- .eolas_resolve_fetch_limit(limit)
 
   # start/end only apply when the dataset exposes a date filter column.
