@@ -75,8 +75,135 @@ EOLAS_BASE_URL <- .eolas_default_base_url()
   )
 }
 
+# ---- Requests and redirects (EO-23, 1.15.1) ---------------------------------
+# Every eolas request is built by .eolas_request() and performed by
+# eolas_http_perform() (buffered, with retry) or .eolas_perform_connection()
+# (streaming). libcurl, which httr2 uses, only drops `Authorization` and
+# `Cookie` on a cross-host redirect; a custom header such as `X-API-Key` is
+# sent to whatever host the redirect names. So .eolas_request() turns curl's
+# own redirect following off and .eolas_follow_redirects() follows them here,
+# dropping the key on any hop that leaves the API origin:
+#
+#   * kept:     same host, same scheme and port; or http -> https on the
+#               default ports (80 -> 443) on the same host
+#   * dropped:  a different host, an https -> http downgrade, a port change,
+#               or any other scheme. Once dropped it stays off for the rest
+#               of the chain.
+#
+# The key header is also marked redacted so httr2 never prints it.
+
+.EOLAS_REDIRECT_STATUSES <- c(301L, 302L, 303L, 307L, 308L)
+.EOLAS_MAX_REDIRECTS <- 10L
+
+# The one request builder. `key` is sent as X-API-Key on the first hop.
+.eolas_request <- function(url, key, timeout = NULL) {
+  req <- httr2::request(url)
+  req <- httr2::req_headers(req, "X-API-Key" = key, .redact = "X-API-Key")
+  req <- httr2::req_user_agent(req, .eolas_user_agent())
+  # Redirects are followed by .eolas_follow_redirects(), never by libcurl.
+  req <- httr2::req_options(req, followlocation = 0L)
+  if (!is.null(timeout)) req <- httr2::req_timeout(req, timeout)
+  httr2::req_error(req, is_error = \(r) FALSE)
+}
+
+.eolas_default_port <- function(scheme) {
+  switch(tolower(scheme %||% ""), http = 80L, https = 443L, NA_integer_)
+}
+
+# TRUE when a redirect from `old_url` to `new_url` must not carry the key.
+.eolas_should_strip_key <- function(old_url, new_url) {
+  old <- tryCatch(httr2::url_parse(old_url), error = function(e) NULL)
+  new <- tryCatch(httr2::url_parse(new_url), error = function(e) NULL)
+  if (is.null(old) || is.null(new)) {
+    return(TRUE) # unparseable: fail closed
+  }
+  old_host <- tolower(old$hostname %||% "")
+  new_host <- tolower(new$hostname %||% "")
+  if (!nzchar(old_host) || old_host != new_host) {
+    return(TRUE)
+  }
+  old_scheme <- tolower(old$scheme %||% "")
+  new_scheme <- tolower(new$scheme %||% "")
+  old_port <- suppressWarnings(as.integer(old$port %||% .eolas_default_port(old_scheme)))
+  new_port <- suppressWarnings(as.integer(new$port %||% .eolas_default_port(new_scheme)))
+  if (is.na(old_port) || is.na(new_port)) {
+    return(TRUE)
+  }
+  if (old_scheme == new_scheme) {
+    return(old_port != new_port)
+  }
+  if (old_scheme == "http" && new_scheme == "https") {
+    return(!(old_port == 80L && new_port == 443L))
+  }
+  TRUE # https -> http, or any other scheme change
+}
+
+# Resolve a Location header against the URL that returned it.
+.eolas_resolve_location <- function(location, base_url) {
+  if (grepl("^[A-Za-z][A-Za-z0-9+.-]*://", location)) {
+    return(location)
+  }
+  b <- httr2::url_parse(base_url)
+  if (startsWith(location, "//")) {
+    return(paste0(b$scheme, ":", location))
+  }
+  origin <- paste0(b$scheme, "://", b$hostname, if (!is.null(b$port)) paste0(":", b$port) else "")
+  path <- b$path %||% "/"
+  if (!nzchar(path)) path <- "/"
+  if (startsWith(location, "/")) {
+    return(paste0(origin, location))
+  }
+  if (startsWith(location, "?")) {
+    return(paste0(origin, path, location))
+  }
+  paste0(origin, sub("[^/]*$", "", path), location)
+}
+
+# Perform `req` with `perform`, following up to .EOLAS_MAX_REDIRECTS redirects
+# and dropping the key per .eolas_should_strip_key(). `close_resp` releases an
+# intermediate streaming response before the next hop.
+.eolas_follow_redirects <- function(req, perform, close_resp = function(resp) invisible(NULL)) {
+  hops <- 0L
+  repeat {
+    resp <- perform(req)
+    status <- httr2::resp_status(resp)
+    if (!(status %in% .EOLAS_REDIRECT_STATUSES)) {
+      return(resp)
+    }
+    location <- tryCatch(httr2::resp_header(resp, "Location"), error = function(e) NULL)
+    if (is.null(location) || !nzchar(location)) {
+      return(resp)
+    }
+    if (hops >= .EOLAS_MAX_REDIRECTS) {
+      close_resp(resp)
+      cli::cli_abort(paste0("Too many redirects (more than ", .EOLAS_MAX_REDIRECTS, ")."),
+        class = c("eolas_http_error", "eolas_error"), call = NULL
+      )
+    }
+    old_url <- req$url
+    new_url <- .eolas_resolve_location(location, old_url)
+    close_resp(resp)
+    req <- httr2::req_url(req, new_url)
+    if (.eolas_should_strip_key(old_url, new_url)) {
+      req <- httr2::req_headers(req, "X-API-Key" = NULL)
+    }
+    if (status == 303L && !identical(toupper(req$method %||% "GET"), "HEAD")) {
+      req <- httr2::req_method(req, "GET")
+    }
+    hops <- hops + 1L
+  }
+}
+
 eolas_http_perform <- function(req) {
-  httr2::req_perform(.eolas_with_retry(req))
+  .eolas_follow_redirects(req, function(r) httr2::req_perform(.eolas_with_retry(r)))
+}
+
+# Streaming counterpart of eolas_http_perform(): same redirect rule, no retry
+# (a partly read stream can't be replayed).
+.eolas_perform_connection <- function(req) {
+  .eolas_follow_redirects(req, function(r) httr2::req_perform_connection(r),
+    close_resp = function(resp) tryCatch(close(resp), error = function(e) NULL)
+  )
 }
 
 # Sanitise an error `detail` before it reaches cli_abort. A CF 5xx / origin error
@@ -240,15 +367,12 @@ eolas_check_status <- function(resp) {
 eolas_http_get <- function(path, ..., base_url = EOLAS_BASE_URL) {
   key <- eolas_get_key_internal()
   url <- paste0(base_url, path)
-  req <- httr2::request(url) |>
-    httr2::req_headers("X-API-Key" = key) |>
-    httr2::req_user_agent(.eolas_user_agent()) |>
+  req <- .eolas_request(url, key) |>
     # Total-request timeout so a black-holed connection can't hang the caller forever
     # (2026-07-05 client audit EH-1). 120s is ample for JSON metadata/data calls; the
     # bulk streaming builders set their own, larger budget.
     httr2::req_timeout(120) |>
-    httr2::req_url_query(...) |>
-    httr2::req_error(is_error = \(r) FALSE)
+    httr2::req_url_query(...)
   resp <- eolas_http_perform(req)
   eolas_check_status(resp)
   resp

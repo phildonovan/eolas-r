@@ -1,5 +1,5 @@
 # Official Enterprise reader (Postgres-from-Parquet).
-# Lockstep with eolas-data 1.15.0. The Postgres driver is in Suggests (RPostgres, DBI).
+# Lockstep with eolas-data 1.15.x. The Postgres driver is in Suggests (RPostgres, DBI).
 
 .or <- function(a, b) if (is.null(a) || (is.character(a) && !nzchar(a))) b else a
 
@@ -243,11 +243,8 @@ eolas_official_store_kind <- function() {
   }
   base_url <- EOLAS_BASE_URL
   fetch_json <- function(path) {
-    req <- httr2::request(paste0(base_url, path)) |>
-      httr2::req_headers("X-API-Key" = key) |>
-      httr2::req_user_agent(.eolas_user_agent()) |>
-      httr2::req_timeout(10) |>
-      httr2::req_error(is_error = \(r) FALSE)
+    req <- .eolas_request(paste0(base_url, path), key) |>
+      httr2::req_timeout(10)
     eolas_http_perform(req)
   }
   resp <- tryCatch(fetch_json("/v1/me"), error = function(e) NULL)

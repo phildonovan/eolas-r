@@ -658,17 +658,14 @@ eolas_download <- function(name,
 
   key <- eolas_get_key_internal()
   url <- paste0(base_url, "/v1/datasets/", name, "/data")
-  req <- httr2::request(url) |>
-    httr2::req_headers("X-API-Key" = key) |>
-    httr2::req_user_agent(.eolas_user_agent()) |>
+  req <- .eolas_request(url, key) |>
     # Generous total-request timeout for a streaming download so a black-holed
     # connection can't hang forever, while still allowing a large file. (audit EH-1)
     httr2::req_timeout(1800) |>
-    httr2::req_url_query(!!!params) |>
-    httr2::req_error(is_error = \(r) FALSE)
+    httr2::req_url_query(!!!params)
 
   show_bar <- .eolas_resolve_progress(progress, "download")
-  resp <- httr2::req_perform_connection(req)
+  resp <- .eolas_perform_connection(req)
   eolas_check_status(resp)
   # user_limit = NULL: the "latest N within the slice" clause only applies to
   # eolas_get(), which trims client-side; the file holds exactly what came back.

@@ -377,21 +377,18 @@ eolas_download_bulk <- function(name,
   # ---- perform the request (streaming so we can show a progress bar) --------
   key <- eolas_get_key_internal()
   url <- paste0(base_url, "/v1/bulk/", namespace, "/", table)
-  req <- httr2::request(url) |>
-    httr2::req_headers("X-API-Key" = key) |>
-    httr2::req_user_agent(.eolas_user_agent()) |>
+  req <- .eolas_request(url, key) |>
     # Generous total-request timeout so a black-holed connection can't hang forever
     # mid bulk-download, while still allowing a large file. (audit EH-1)
     httr2::req_timeout(1800) |>
-    httr2::req_url_query(!!!query) |>
-    httr2::req_error(is_error = \(r) FALSE)
+    httr2::req_url_query(!!!query)
 
   # Use req_perform_connection() for streaming so .eolas_stream_to_file()
   # can update the progress bar chunk-by-chunk.  Fall back to eolas_http_perform()
   # (which buffers the whole body) when a caller has mocked that function in tests.
   use_streaming <- .eolas_use_streaming()
   if (use_streaming) {
-    conn_resp <- httr2::req_perform_connection(req)
+    conn_resp <- .eolas_perform_connection(req)
     status <- httr2::resp_status(conn_resp)
   } else {
     conn_resp <- eolas_http_perform(req)
@@ -535,12 +532,9 @@ eolas_download_bulk <- function(name,
 
 # HEAD the bulk endpoint to read X-Snapshot-Version without downloading data.
 .head_snapshot_version <- function(url, query, key) {
-  req <- httr2::request(url) |>
-    httr2::req_headers("X-API-Key" = key) |>
-    httr2::req_user_agent(.eolas_user_agent()) |>
+  req <- .eolas_request(url, key) |>
     httr2::req_url_query(!!!query) |>
-    httr2::req_method("HEAD") |>
-    httr2::req_error(is_error = \(r) FALSE)
+    httr2::req_method("HEAD")
   resp <- eolas_http_perform(req)
   # Bulk refusal codes on HEAD must still propagate.
   status <- httr2::resp_status(resp)
@@ -722,19 +716,16 @@ eolas_sync_bulk <- function(name,
   rand_hex <- paste0(sample(c(0:9, letters[1:6]), 8, replace = TRUE), collapse = "")
   tmp_path <- paste0(out_path, ".eolas-tmp-", rand_hex)
 
-  req <- httr2::request(bulk_url) |>
-    httr2::req_headers("X-API-Key" = key) |>
-    httr2::req_user_agent(.eolas_user_agent()) |>
+  req <- .eolas_request(bulk_url, key) |>
     # Generous total-request timeout so a black-holed connection can't hang forever
     # mid bulk-download, while still allowing a large file. (audit EH-1)
     httr2::req_timeout(1800) |>
-    httr2::req_url_query(!!!query) |>
-    httr2::req_error(is_error = \(r) FALSE)
+    httr2::req_url_query(!!!query)
 
   # Streaming path (real calls) vs buffered path (mocked tests).
   use_streaming <- .eolas_use_streaming()
   if (use_streaming) {
-    conn_resp <- httr2::req_perform_connection(req)
+    conn_resp <- .eolas_perform_connection(req)
     status <- httr2::resp_status(conn_resp)
   } else {
     conn_resp <- eolas_http_perform(req)

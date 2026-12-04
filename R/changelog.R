@@ -19,13 +19,10 @@
 .eolas_changes_get <- function(name, since_seq, limit, base_url = EOLAS_BASE_URL) {
   key <- eolas_get_key_internal()
   url <- paste0(base_url, "/v1/datasets/", name, "/changes")
-  req <- httr2::request(url) |>
-    httr2::req_headers("X-API-Key" = key) |>
-    httr2::req_user_agent(.eolas_user_agent()) |>
+  req <- .eolas_request(url, key) |>
     # Total-request timeout so a black-holed connection can't hang a sync forever. (audit EH-1)
     httr2::req_timeout(300) |>
-    httr2::req_url_query(since_seq = since_seq, limit = limit, format = "parquet") |>
-    httr2::req_error(is_error = \(r) FALSE)
+    httr2::req_url_query(since_seq = since_seq, limit = limit, format = "parquet")
   resp <- eolas_http_perform(req)
   status <- httr2::resp_status(resp)
   if (status == 200L) {

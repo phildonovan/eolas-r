@@ -1,3 +1,18 @@
+# eolas 1.15.1
+
+* **API key stays on the API host.** The client no longer sends your `X-API-Key` header
+  when a request is redirected to a different host, or from https to http on the same
+  host. libcurl, which httr2 uses, only drops `Authorization` and `Cookie` on a
+  cross-host redirect, so before this fix the key would have followed a redirect
+  anywhere. All eight places that build a request now go through one builder,
+  `.eolas_request()`, which turns libcurl's redirect following off; the client follows
+  redirects itself (up to 10) and drops the key on any hop that leaves the API origin.
+  A same-host https redirect, such as the canonical bulk redirect, still carries the
+  key. The key is also marked redacted, so httr2 never prints it. No eolas endpoint
+  redirects off `api.eolas.nz` today, so this is a hardening fix, not a response to a
+  leak.
+* webfakes is now in Suggests, for the redirect tests.
+
 # eolas 1.15.0
 
 * Official Enterprise reader: a Postgres store behind `eolas_get()`, selected with `EOLAS_STORE=postgres` and `EOLAS_POSTGRES_URI`. If the URI is missing, the client fails clearly and does not fall back to the file library. RPostgres is in Suggests. Official reads require a live, organisation-bound Enterprise key, cached for 4 hours, and fail closed on a rolled-back wall clock. `eolas_get()` pushes down `start` / `end` / `limit` and resolves physical names through the official manifest. `eolas_official_load()` writes a snapshot (data frame) under `pg_advisory_xact_lock`, with catalog and NOTICE rows. `eolas_sync_bulk` and `eolas_get_local` are not Enterprise-gated.

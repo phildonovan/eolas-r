@@ -111,11 +111,8 @@ eolas_key_save <- function(key = NULL) {
     return(invisible(NULL))
   }
   info <- tryCatch({
-    req <- httr2::request(paste0(base_url, "/v1/me")) |>
-      httr2::req_headers("X-API-Key" = key) |>
-      httr2::req_user_agent(.eolas_user_agent()) |>
-      httr2::req_timeout(5) |>
-      httr2::req_error(is_error = \(r) FALSE)
+    req <- .eolas_request(paste0(base_url, "/v1/me"), key) |>
+      httr2::req_timeout(5)
     resp <- eolas_http_perform(req)
     if (httr2::resp_status(resp) != 200L) NULL else httr2::resp_body_json(resp)
   }, error = function(e) NULL)
