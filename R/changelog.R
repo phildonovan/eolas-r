@@ -47,7 +47,8 @@
       )
     }
     cli::cli_abort(if (nzchar(detail)) detail else "API key is inactive.",
-      class = "eolas_auth_error"
+      class = c("eolas_auth_error", "eolas_http_error", "eolas_error"),
+      status = status
     )
   }
   if (status == 410L) {

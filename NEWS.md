@@ -1,3 +1,34 @@
+# eolas 1.15.0
+
+* Official Enterprise reader: a Postgres store behind `eolas_get()`, selected with `EOLAS_STORE=postgres` and `EOLAS_POSTGRES_URI`. If the URI is missing, the client fails clearly and does not fall back to the file library. RPostgres is in Suggests. Official reads require a live, organisation-bound Enterprise key, cached for 4 hours, and fail closed on a rolled-back wall clock. `eolas_get()` pushes down `start` / `end` / `limit` and resolves physical names through the official manifest. `eolas_official_load()` writes a snapshot (data frame) under `pg_advisory_xact_lock`, with catalog and NOTICE rows. `eolas_sync_bulk` and `eolas_get_local` are not Enterprise-gated.
+
+# eolas 1.14.2
+
+* Maintainer and author is now Phil Donovan <phil@eolas.nz>.
+
+# eolas 1.14.1
+
+* **Retries.** Requests that get HTTP 429 or a 5xx are now retried up to 3 attempts in
+  total, waiting for the server's `Retry-After` when it sends one (otherwise 1s, then
+  2s). A `Retry-After` longer than 30 seconds is not waited for and the error comes
+  straight back. Trial-allowance refusals (`trial_soft_cap`) and 401/403/404 are never
+  retried. Set `options(eolas.retry_max_tries = 1)` to turn retries off.
+* **One failure, one request.** The Arrow attempt no longer re-sends as JSON after a
+  401, 403, 404, 429 or 5xx. It falls back to JSON only when the server says it cannot
+  serve Arrow (400, 406, 415, 422, 501).
+* **Error classes.** Auth and HTTP errors now carry condition classes, all inheriting
+  `eolas_error`: `eolas_auth_error` (401, 403, and a missing key),
+  `eolas_not_found_error` (404), `eolas_rate_limit_error` (429, with `$retry_after`),
+  and `eolas_http_error` for every other status (with `$status`). Plan errors keep
+  `eolas_plan_error` and now also inherit `eolas_http_error`. Catch the lot with
+  `tryCatch(..., eolas_error = function(e) ...)`.
+* **Dataset-name snapshot refreshed** (1,539 names, 28 Nov 2026). Added 9 names and
+  removed 7 retired ones. `scripts/regen_catalog_snapshot.R` regenerates it, and the
+  pre-release and release-tag workflows now fail if it is out of date.
+* **Docs and metadata.** Package title and description say "data API". Added
+  `_pkgdown.yml` listing every exported function (CI checks it stays complete).
+  Removed the unused `httptest2` from Suggests.
+
 # eolas 1.14.0
 
 * **Pro trial notices.** The server's `X-Eolas-Notice` header (trial row cap and

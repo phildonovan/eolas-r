@@ -22,8 +22,61 @@ EOLAS_BASE_URL <- .eolas_default_base_url()
   paste0("eolas-r/", ver, " (r; +https://eolas.nz)")
 }
 
+# ---- Retries ---------------------------------------------------------------
+# Every request goes through eolas_http_perform(), which adds a bounded retry
+# for rate limits and server errors. All eolas requests are idempotent GET/HEAD.
+#
+#   * Retried: HTTP 429 and any 5xx (Cloudflare 52x included).
+#   * NOT retried: a 429 that carries an X-Eolas-Error-Code plan header
+#     (`trial_soft_cap` means the allowance is used up, waiting will not help),
+#     and any 429/503 whose Retry-After is longer than `.EOLAS_RETRY_MAX_WAIT`
+#     seconds -- that is surfaced straight away with its "Retry after Ns" message.
+#   * Waits: the server's Retry-After when it sends one, otherwise exponential
+#     backoff of 1s, 2s (capped at 8s). At most 3 attempts in total.
+#   * Transport failures (timeout, DNS, connection) are not retried here.
+#
+# Tunables, mainly for tests: options(eolas.retry_max_tries = 3,
+# eolas.retry_backoff = 1). Set eolas.retry_max_tries = 1 to turn retries off.
+.EOLAS_RETRY_MAX_WAIT <- 30
+
+.eolas_retry_after_secs <- function(resp) {
+  ra <- tryCatch(httr2::resp_retry_after(resp), error = function(e) NA_real_)
+  if (length(ra) != 1L || is.na(ra)) NA_real_ else as.numeric(ra)
+}
+
+.eolas_is_transient <- function(resp) {
+  status <- httr2::resp_status(resp)
+  if (status != 429L && status < 500L) {
+    return(FALSE)
+  }
+  code <- tryCatch(httr2::resp_header(resp, "X-Eolas-Error-Code"), error = function(e) NULL)
+  if (!is.null(code) && code %in% .EOLAS_PLAN_ERROR_CODES) {
+    return(FALSE)
+  }
+  wait <- .eolas_retry_after_secs(resp)
+  is.na(wait) || wait <= .EOLAS_RETRY_MAX_WAIT
+}
+
+.eolas_retry_after <- function(resp) {
+  .eolas_retry_after_secs(resp) # NA -> httr2 falls back to the backoff below
+}
+
+.eolas_retry_backoff <- function(i) {
+  min(8, as.numeric(getOption("eolas.retry_backoff", 1)) * 2^(i - 1))
+}
+
+.eolas_with_retry <- function(req) {
+  httr2::req_retry(
+    req,
+    max_tries = as.integer(getOption("eolas.retry_max_tries", 3L)),
+    is_transient = .eolas_is_transient,
+    after = .eolas_retry_after,
+    backoff = .eolas_retry_backoff
+  )
+}
+
 eolas_http_perform <- function(req) {
-  httr2::req_perform(req)
+  httr2::req_perform(.eolas_with_retry(req))
 }
 
 # Sanitise an error `detail` before it reaches cli_abort. A CF 5xx / origin error
@@ -93,7 +146,7 @@ eolas_http_perform <- function(req) {
   }
   msg <- if (grepl("pricing", detail, fixed = TRUE)) detail else paste0(detail, " Upgrade: ", upgrade)
   rlang::abort(msg,
-    class = c("eolas_plan_error", "eolas_error"),
+    class = c("eolas_plan_error", "eolas_http_error", "eolas_error"),
     code = code, status = status, upgrade_url = upgrade, call = NULL
   )
 }
@@ -128,17 +181,24 @@ eolas_check_status <- function(resp) {
   .eolas_abort_plan_error(resp, detail)
 
   if (status == 401L) {
-    cli::cli_abort(c(
-      "Authentication error: invalid or missing API key.",
-      "i" = "Check the key, or set a new one with {.fn eolas_key_save} or the {.envvar EOLAS_API_KEY} environment variable.",
-      "i" = "Get a free key at {.url https://eolas.nz/signup}"
-    ), call. = FALSE)
+    cli::cli_abort(
+      c(
+        "Authentication error: invalid or missing API key.",
+        "i" = "Check the key, or set a new one with {.fn eolas_key_save} or the {.envvar EOLAS_API_KEY} environment variable.",
+        "i" = "Get a free key at {.url https://eolas.nz/signup}"
+      ),
+      class = c("eolas_auth_error", "eolas_http_error", "eolas_error"),
+      status = status, call = NULL
+    )
   }
   # 403 detail is passed through verbatim. Used for Enterprise-only endpoints
   # (e.g. `eolas_integration()`) where the server's message tells the caller
   # exactly which upgrade they need.
   if (status == 403L) {
-    cli::cli_abort("Authentication error: {detail}", call. = FALSE)
+    cli::cli_abort("Authentication error: {detail}",
+      class = c("eolas_auth_error", "eolas_http_error", "eolas_error"),
+      status = status, call = NULL
+    )
   }
   if (status == 429L) {
     retry <- httr2::resp_header(resp, "Retry-After")
@@ -157,12 +217,24 @@ eolas_check_status <- function(resp) {
     if (!is.null(cfray) && is.null(limit)) {
       msg <- paste0(msg, " (Blocked at the Cloudflare edge -- cf-ray ", cfray, ".)")
     }
+    retry_secs <- suppressWarnings(as.numeric(retry))
     cli::cli_abort(paste0(msg, " Upgrade for higher limits: https://eolas.nz/pricing"),
-      call. = FALSE
+      class = c("eolas_rate_limit_error", "eolas_http_error", "eolas_error"),
+      status = status,
+      retry_after = if (length(retry_secs) == 1L) retry_secs else NA_real_,
+      call = NULL
     )
   }
-  if (status == 404L) cli::cli_abort("Not found: {detail}", call. = FALSE)
-  cli::cli_abort("API error (HTTP {status}): {detail}", call. = FALSE)
+  if (status == 404L) {
+    cli::cli_abort("Not found: {detail}",
+      class = c("eolas_not_found_error", "eolas_http_error", "eolas_error"),
+      status = status, call = NULL
+    )
+  }
+  cli::cli_abort("API error (HTTP {status}): {detail}",
+    class = c("eolas_http_error", "eolas_error"),
+    status = status, call = NULL
+  )
 }
 
 eolas_http_get <- function(path, ..., base_url = EOLAS_BASE_URL) {
