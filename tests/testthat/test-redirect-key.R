@@ -138,6 +138,9 @@ test_that("the key is redacted when a request is printed or dry-run", {
   req <- eolas:::.eolas_request("https://api.eolas.nz/v1/me", KEY)
   printed <- paste(utils::capture.output(print(req)), collapse = "\n")
   expect_false(grepl(KEY, printed, fixed = TRUE))
+  # httr2::req_dry_run() needs httpuv, which is not a dependency of this package
+  # and is not installed in CI. The print() check above still runs everywhere.
+  skip_if_not_installed("httpuv")
   dry <- paste(utils::capture.output(httr2::req_dry_run(req, quiet = FALSE)), collapse = "\n")
   expect_false(grepl(KEY, dry, fixed = TRUE))
 })
