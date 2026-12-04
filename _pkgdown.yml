@@ -1,0 +1,113 @@
+# pkgdown reference index. Every exported function must be listed here:
+# scripts/check_reference_index.R fails CI when an export is missing.
+url: https://github.com/phildonovan/eolas-r
+
+reference:
+  - title: Authentication
+    contents:
+      - eolas_key
+      - eolas_key_save
+      - eolas_key_status
+      - eolas_key_clear
+  - title: Get data and metadata
+    contents:
+      - eolas_get
+      - eolas_info
+      - eolas_list
+      - eolas_search
+      - eolas_meta
+      - eolas_column_label
+      - eolas_integration
+  - title: Bulk downloads and local cache
+    contents:
+      - eolas_get_local
+      - eolas_download
+      - eolas_download_bulk
+      - eolas_sync
+      - eolas_sync_bulk
+      - eolas_cache_clear
+      - eolas_library_set
+      - eolas_library_status
+      - eolas_library_clear
+  - title: Incremental changes
+    contents:
+      - eolas_sync_changes
+      - eolas_merge_changes
+  - title: Reshape
+    contents:
+      - eolas_pivot_longer
+      - eolas_pivot_wider
+  - title: Get data by source
+    contents:
+      - eolas_get_acc
+      - eolas_get_akl_council
+      - eolas_get_akl_transport
+      - eolas_get_bay_of_plenty
+      - eolas_get_charities
+      - eolas_get_colab_waikato
+      - eolas_get_doc
+      - eolas_get_ecan_canterbury
+      - eolas_get_edcounts
+      - eolas_get_eeca
+      - eolas_get_geonet
+      - eolas_get_hawkes_bay
+      - eolas_get_immigration
+      - eolas_get_linz
+      - eolas_get_lris
+      - eolas_get_manawatu_whanganui
+      - eolas_get_mbie
+      - eolas_get_msd
+      - eolas_get_napier_whanganui
+      - eolas_get_northland
+      - eolas_get_nzta
+      - eolas_get_oecd
+      - eolas_get_otago
+      - eolas_get_pharmac
+      - eolas_get_police
+      - eolas_get_rbnz
+      - eolas_get_southland
+      - eolas_get_statsnz
+      - eolas_get_statsnz_geo
+      - eolas_get_taranaki
+      - eolas_get_top_of_south
+      - eolas_get_treasury
+      - eolas_get_wellington
+      - eolas_get_west_coast
+      - eolas_get_worksafe
+  - title: List datasets by source
+    contents:
+      - eolas_list_acc
+      - eolas_list_akl_council
+      - eolas_list_akl_transport
+      - eolas_list_bay_of_plenty
+      - eolas_list_charities
+      - eolas_list_colab_waikato
+      - eolas_list_doc
+      - eolas_list_ecan_canterbury
+      - eolas_list_edcounts
+      - eolas_list_eeca
+      - eolas_list_geonet
+      - eolas_list_hawkes_bay
+      - eolas_list_immigration
+      - eolas_list_linz
+      - eolas_list_lris
+      - eolas_list_manawatu_whanganui
+      - eolas_list_mbie
+      - eolas_list_msd
+      - eolas_list_napier_whanganui
+      - eolas_list_northland
+      - eolas_list_nzta
+      - eolas_list_oecd
+      - eolas_list_otago
+      - eolas_list_pharmac
+      - eolas_list_police
+      - eolas_list_rbnz
+      - eolas_list_southland
+      - eolas_list_statsnz
+      - eolas_list_statsnz_geo
+      - eolas_list_taranaki
+      - eolas_list_top_of_south
+      - eolas_list_treasury
+      - eolas_list_wellington
+      - eolas_list_west_coast
+      - eolas_list_worksafe

@@ -178,6 +178,15 @@ eolas_info <- function(name, base_url = EOLAS_BASE_URL) {
   do.call(rbind, parts)
 }
 
+# TRUE only when `e` says the server cannot serve format=arrow (so a JSON retry can
+# succeed): 400 / 406 / 415 / 422 / 501. Anything else -- auth, not found, rate
+# limit, plan, unknown error -- would fail identically on JSON, so it must not retry.
+.eolas_arrow_format_problem <- function(e) {
+  status <- tryCatch(e$status, error = function(err) NULL)
+  inherits(e, "eolas_http_error") && is.numeric(status) &&
+    status %in% c(400L, 406L, 415L, 422L, 501L)
+}
+
 # Internal: fetch dataset rows as a data.frame. Negotiates Arrow IPC over the
 # wire (typed, columnar -- far faster than JSON for large pulls), transparently
 # falling back to JSON for older servers, a missing `arrow` package, or any
@@ -198,13 +207,17 @@ eolas_info <- function(name, base_url = EOLAS_BASE_URL) {
         error = function(e) e
       )
       if (inherits(resp, "condition")) {
-        # A transport failure (timeout / connection / DNS) recurs identically on
-        # the JSON attempt below, so re-raise it now, OUTSIDE the handler, instead
-        # of paying the req_timeout() budget a second time -- an unreachable host
-        # otherwise takes ~2x the timeout to surface. Any other error falls
-        # through to the JSON attempt (a 200-but-non-arrow old server never errors
-        # here; it is handled by the content-type check below).
-        if (inherits(resp, "httr2_failure")) stop(resp)
+        # Re-raise (OUTSIDE the handler, see above) everything except a format
+        # problem, so one failure costs one request, not two:
+        #  * transport failure (timeout / connection / DNS): recurs identically on
+        #    the JSON attempt, which would pay the req_timeout() budget twice;
+        #  * any eolas HTTP error that is not about the format (401, 403, 404, 429,
+        #    5xx after retries, plan errors): the JSON attempt would fail the same way
+        #    and use another request from the caller's allowance.
+        # Only a "server cannot do Arrow" answer falls through to JSON. A
+        # 200-but-non-arrow old server never errors here; it is handled by the
+        # content-type check below.
+        if (inherits(resp, "httr2_failure") || !.eolas_arrow_format_problem(resp)) stop(resp)
         resp <- NULL
       }
       ctype <- if (is.null(resp)) "" else (httr2::resp_content_type(resp) %||% "")
@@ -343,6 +356,11 @@ eolas_get <- function(name, start = NULL, end = NULL, limit = NULL,
       "envelope = TRUE requires as_arrow = FALSE (JSON envelope only).",
       call. = FALSE
     )
+  }
+
+  official <- .eolas_try_official_get(name, start = start, end = end, limit = limit)
+  if (!is.null(official)) {
+    return(official)
   }
 
   limits <- .eolas_resolve_fetch_limit(limit)
