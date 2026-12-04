@@ -49,6 +49,7 @@ reference:
       - eolas_get_ecan_canterbury
       - eolas_get_edcounts
       - eolas_get_eeca
+      # GeoNet withdrawn from the catalogue 2026-10-04 (kept for backward compatibility)
       - eolas_get_geonet
       - eolas_get_hawkes_bay
       - eolas_get_immigration
@@ -86,6 +87,7 @@ reference:
       - eolas_list_ecan_canterbury
       - eolas_list_edcounts
       - eolas_list_eeca
+      # GeoNet withdrawn from the catalogue 2026-10-04 (kept for backward compatibility)
       - eolas_list_geonet
       - eolas_list_hawkes_bay
       - eolas_list_immigration
