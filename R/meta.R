@@ -252,9 +252,12 @@
 .eolas_provenance_from_headers <- function(resp) {
   if (is.null(resp)) return(list())
   get_hdr <- function(key) {
-    val <- httr2::resp_header(resp, key)
-    if (is.null(val) || !nzchar(val)) return(NULL)
-    val
+    val <- tryCatch(httr2::resp_header(resp, key), error = function(e) NULL)
+    if (is.null(val) || length(val) != 1L || is.na(val)) return(NULL)
+    # Decode before nzchar(): a raw Latin-1 byte is not valid UTF-8, and
+    # nzchar() on that string warns and returns NA.
+    decoded <- .eolas_bytes_to_utf8(val)
+    if (length(decoded) != 1L || is.na(decoded) || !nzchar(decoded)) NULL else decoded
   }
   out <- list()
   if (!is.null(v <- get_hdr("X-Eolas-Attribution"))) out$attribution_text <- v
@@ -440,12 +443,13 @@
 #' [eolas_get_local()], and source-specific getters -- title, description,
 #' licence, refresh cadence, and provenance fields. The full `description`
 #' is available here but is **not** printed by default; call this accessor
-#' when you need the prose.
+#' when you need the prose. Freshness fields are defined in [eolas_freshness].
 #'
 #' @param x An object returned by an `eolas_get*()` function (`eolas_dataset`,
 #'   or `sf` when geospatial conversion is enabled).
 #' @return A one-row tibble, or `NULL` when metadata was not attached
 #'   (e.g. `meta = FALSE` on the fetch call).
+#' @seealso [eolas_freshness]
 #' @export
 #' @examples
 #' \dontrun{

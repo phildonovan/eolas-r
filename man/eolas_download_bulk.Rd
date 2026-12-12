@@ -59,6 +59,8 @@ picks the right level for your plan -- Pro accounts get the current Iceberg
 snapshot. Pass \code{"monthly"} or \code{"current"} to override explicitly. Bulk
 download is a Pro/Enterprise feature; Free keys receive HTTP 402 (query the
 dataset with \code{eolas_get()} / \code{eolas_download()} instead).
+\code{freshness} selects a snapshot file, not how recent the rows are.
+See \link{eolas_freshness}.
 }
 
 \section{Formats}{
@@ -115,5 +117,6 @@ eolas_download_bulk("nz_cpi", path = "nz_cpi.parquet", progress = FALSE)
 
 }
 \seealso{
+\link{eolas_freshness},
 \url{https://docs.eolas.nz/bulk-downloads/}
 }

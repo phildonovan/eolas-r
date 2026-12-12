@@ -1,3 +1,21 @@
+# eolas 1.15.2
+
+* **Non-UTF-8 response headers.** `eolas_get()` no longer fails with
+  `Unexpected content type "NA"` when a response header contains a raw Latin-1
+  byte. RBNZ attribution strings included a copyright sign that Starlette sends
+  as Latin-1; under httr2 that byte made header parsing drop the whole block,
+  including `Content-Type`. Header bytes that are not valid UTF-8 are read as
+  Latin-1, and a missing content type falls back to the body (or the format
+  that was requested) instead of aborting. The attribution text is decoded to
+  UTF-8.
+* **Freshness glossary.** `?eolas_freshness` defines `last_refreshed_at` (when
+  eolas last wrote the table), `data_max_date` (the latest observation),
+  `refresh_cadence` (how often the source publishes, not the pipeline
+  schedule), `observation_frequency` (the time grain of the rows), and the
+  bulk `freshness` parameter (which snapshot file, not how recent the data is).
+* Package description and README now say about 2,200 datasets. The live
+  catalogue is past the old "1,500+" wording.
+
 # eolas 1.15.1
 
 * **API key stays on the API host.** The client no longer sends your `X-API-Key` header

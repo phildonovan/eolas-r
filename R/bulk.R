@@ -266,6 +266,8 @@
 #' snapshot. Pass `"monthly"` or `"current"` to override explicitly. Bulk
 #' download is a Pro/Enterprise feature; Free keys receive HTTP 402 (query the
 #' dataset with `eolas_get()` / `eolas_download()` instead).
+#' `freshness` selects a snapshot file, not how recent the rows are.
+#' See [eolas_freshness].
 #'
 #' @section Formats:
 #' \describe{
@@ -334,7 +336,7 @@
 #' eolas_download_bulk("nz_cpi", path = "nz_cpi.parquet", progress = FALSE)
 #' }
 #'
-#' @seealso
+#' @seealso [eolas_freshness],
 #' <https://docs.eolas.nz/bulk-downloads/>
 eolas_download_bulk <- function(name,
                                 freshness = "auto",
@@ -634,7 +636,7 @@ eolas_download_bulk <- function(name,
 #'   Sys.sleep(3600)
 #' }
 #' }
-#' @seealso \code{\link{eolas_download_bulk}}, <https://docs.eolas.nz/bulk-downloads/>
+#' @seealso \code{\link{eolas_download_bulk}}, \link{eolas_freshness}, <https://docs.eolas.nz/bulk-downloads/>
 eolas_sync_bulk <- function(name,
                             path,
                             format = "parquet",
@@ -1055,7 +1057,7 @@ eolas_cache_clear <- function(name = NULL,
 #' # Arrow table -- zero-copy, no sf allocation; suitable for DuckDB / dplyr
 #' tbl <- eolas_get_local("nz_parcels", as_arrow = TRUE)
 #' }
-#' @seealso [eolas_sync_bulk()], `eolas_library_set()`, <https://docs.eolas.nz/bulk-downloads/>
+#' @seealso [eolas_sync_bulk()], [eolas_freshness], `eolas_library_set()`, <https://docs.eolas.nz/bulk-downloads/>
 eolas_get_local <- function(name,
                             cache_dir = NULL,
                             format = NULL,

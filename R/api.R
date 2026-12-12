@@ -16,7 +16,7 @@
 #' }
 eolas_list <- function(source = NULL, base_url = EOLAS_BASE_URL) {
   resp <- eolas_http_get("/v1/datasets", base_url = base_url)
-  body <- httr2::resp_body_json(resp, simplifyVector = TRUE)
+  body <- .eolas_resp_json(resp, simplifyVector = TRUE)
   df <- as.data.frame(body$datasets %||% body)
 
   if (!is.null(source)) {
@@ -128,6 +128,7 @@ eolas_search <- function(query, source = NULL, base_url = EOLAS_BASE_URL) {
 #' @param name Dataset identifier, e.g. `"nz_cpi"`.
 #' @param base_url Override the API base URL (useful for testing).
 #' @return A one-row tibble with dataset metadata.
+#' @seealso [eolas_freshness]
 #' @export
 #' @examples
 #' \dontrun{
@@ -136,7 +137,7 @@ eolas_search <- function(query, source = NULL, base_url = EOLAS_BASE_URL) {
 #' }
 eolas_info <- function(name, base_url = EOLAS_BASE_URL) {
   resp <- eolas_http_get(paste0("/v1/datasets/", name), base_url = base_url)
-  body <- httr2::resp_body_json(resp, simplifyVector = FALSE)
+  body <- .eolas_resp_json(resp, simplifyVector = FALSE)
   .eolas_parse_info_response(body)
 }
 
@@ -220,8 +221,10 @@ eolas_info <- function(name, base_url = EOLAS_BASE_URL) {
         if (inherits(resp, "httr2_failure") || !.eolas_arrow_format_problem(resp)) stop(resp)
         resp <- NULL
       }
-      ctype <- if (is.null(resp)) "" else (httr2::resp_content_type(resp) %||% "")
-      if (!is.null(resp) && grepl("arrow", ctype, fixed = TRUE)) {
+      # Content-Type is NA when a non-UTF-8 header discarded the block.
+      # Sniff the body (or the format we asked for) instead of trusting it.
+      fmt <- if (is.null(resp)) "" else .eolas_sniff_body_format(resp, requested = "arrow")
+      if (!is.null(resp) && identical(fmt, "arrow")) {
         .eolas_runtime$arrow_supported <- TRUE
         tbl <- arrow::read_ipc_stream(httr2::resp_body_raw(resp))
         return(list(
@@ -242,7 +245,7 @@ eolas_info <- function(name, base_url = EOLAS_BASE_URL) {
     eolas_http_get,
     c(list(path, base_url = base_url), params)
   )
-  body <- httr2::resp_body_json(resp, simplifyVector = FALSE)
+  body <- .eolas_resp_json(resp, simplifyVector = FALSE)
   rows <- body$data %||% body
   sources <- if (is.list(body) && !is.null(body$data_sources)) body$data_sources else NULL
   list(
@@ -318,6 +321,9 @@ eolas_info <- function(name, base_url = EOLAS_BASE_URL) {
 #' @return A `eolas_dataset` tibble with `date` coerced to `Date`, or an
 #'   `sf` object when geometry is present and conversion is enabled. Table and
 #'   column metadata are attached as attributes (not printed by default).
+#' @seealso [eolas_freshness] for last updated, latest observation,
+#'   `refresh_cadence`, `observation_frequency`, and the bulk `freshness`
+#'   parameter.
 #' @export
 #' @examples
 #' \dontrun{

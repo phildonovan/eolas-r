@@ -101,7 +101,17 @@ EOLAS_BASE_URL <- .eolas_default_base_url()
   req <- httr2::req_headers(req, "X-API-Key" = key, .redact = "X-API-Key")
   req <- httr2::req_user_agent(req, .eolas_user_agent())
   # Redirects are followed by .eolas_follow_redirects(), never by libcurl.
-  req <- httr2::req_options(req, followlocation = 0L)
+  # verbose + debugfunction records raw header lines (CURLINFO_HEADER_IN = 1)
+  # so a Latin-1 byte can be decoded after httr2's parser drops the block.
+  # libcurl invokes the callback instead of writing the verbose log. The
+  # callback looks the buffer up in the package namespace: curl does not
+  # keep a closure's environment, so a local `cap` would stay empty.
+  req <- httr2::req_options(
+    req,
+    followlocation = 0L,
+    verbose = TRUE,
+    debugfunction = .eolas_debug_header
+  )
   if (!is.null(timeout)) req <- httr2::req_timeout(req, timeout)
   httr2::req_error(req, is_error = \(r) FALSE)
 }
@@ -194,16 +204,148 @@ EOLAS_BASE_URL <- .eolas_default_base_url()
   }
 }
 
+# curl::parse_headers() does rawToChar() then strsplit(). A response header
+# that is not valid UTF-8 -- RBNZ's X-Eolas-Attribution carried a raw Latin-1
+# copyright byte (0xA9), which Starlette sends because it encodes headers as
+# Latin-1 -- makes strsplit discard the whole block. httr2 then reports
+# content type NA, and resp_body_json() aborts with Unexpected content type
+# "NA" even though the body is fine. HTTP obs-text is ISO-8859-1. The request
+# records the raw header lines; when the parsed content type is missing we
+# decode those bytes as Latin-1 and put the headers back. ASCII is unchanged.
+.eolas_bytes_to_utf8 <- function(x) {
+  if (is.raw(x)) {
+    if (!length(x)) return("")
+    x <- rawToChar(x)
+  }
+  if (!is.character(x) || length(x) != 1L || is.na(x)) return("")
+  if (isTRUE(validUTF8(x))) return(x)
+  y <- x
+  Encoding(y) <- "latin1"
+  y <- enc2utf8(y)
+  if (length(y) != 1L || is.na(y) || !isTRUE(validUTF8(y))) {
+    y <- iconv(x, from = "latin1", to = "UTF-8", sub = "")
+  }
+  if (length(y) != 1L || is.na(y)) "" else y
+}
+
+# CURLINFO_HEADER_IN. Package-level buffer: see .eolas_request().
+.eolas_debug_header <- function(type, msg) {
+  if (is.raw(msg) && identical(as.integer(type), 1L)) {
+    rt <- get(".eolas_runtime", envir = asNamespace("eolas"), inherits = FALSE)
+    prev <- rt$header_raw
+    rt$header_raw <- if (is.null(prev)) msg else c(prev, msg)
+  }
+  TRUE
+}
+
+# Last header block in `raw` (redirects and retries append; the final response
+# is the last blank-line-separated block). Returns an httr2_headers list, or
+# NULL when there is nothing to restore.
+.eolas_headers_from_raw <- function(raw) {
+  if (!is.raw(raw) || !length(raw)) return(NULL)
+  txt <- .eolas_bytes_to_utf8(raw)
+  if (!nzchar(txt)) return(NULL)
+  blocks <- strsplit(txt, "\r\n\r\n|\n\n|\r\r", perl = FALSE)[[1]]
+  blocks <- blocks[nzchar(blocks)]
+  if (!length(blocks)) return(NULL)
+  lines <- strsplit(blocks[[length(blocks)]], "\r\n|\n|\r", perl = FALSE)[[1]]
+  lines <- lines[grepl(":", lines, fixed = TRUE)]
+  if (!length(lines)) return(NULL)
+  pos <- regexpr(":", lines, fixed = TRUE)
+  nm <- trimws(substr(lines, 1L, pos - 1L))
+  val <- trimws(substr(lines, pos + 1L, nchar(lines)))
+  httr2::response(headers = as.list(stats::setNames(val, nm)))$headers
+}
+
+.eolas_restore_response_headers <- function(resp) {
+  if (is.null(resp) || !inherits(resp, "httr2_response")) return(resp)
+  raw <- .eolas_runtime$header_raw
+  .eolas_runtime$header_raw <- NULL
+  if (nzchar(.eolas_content_type(resp))) return(resp)
+  if (!is.raw(raw) || !length(raw)) return(resp)
+  headers <- .eolas_headers_from_raw(raw)
+  if (is.null(headers) || !length(headers)) return(resp)
+  resp$headers <- headers
+  resp
+}
+
+# Content-Type is NA (or the string "NA") when header parsing discarded the
+# block. Treat that as "unknown" so callers can sniff the body or use the
+# format they asked for, instead of trusting the missing type.
+.eolas_content_type <- function(resp) {
+  ct <- tryCatch(httr2::resp_content_type(resp), error = function(e) NA_character_)
+  if (length(ct) != 1L || is.na(ct) || !nzchar(ct) || identical(ct, "NA")) {
+    ""
+  } else {
+    ct
+  }
+}
+
+# Prefer a real Content-Type. When it is missing, sniff the body, then the
+# format the caller requested.
+.eolas_sniff_body_format <- function(resp, requested = NULL) {
+  ct <- tolower(.eolas_content_type(resp))
+  if (nzchar(ct)) {
+    if (grepl("arrow", ct, fixed = TRUE)) return("arrow")
+    if (grepl("json", ct, fixed = TRUE)) return("json")
+    if (grepl("parquet", ct, fixed = TRUE)) return("parquet")
+    if (grepl("csv", ct, fixed = TRUE)) return("csv")
+  }
+  body <- tryCatch(httr2::resp_body_raw(resp), error = function(e) raw())
+  if (length(body) >= 4L && identical(body[1:4], charToRaw("PAR1"))) return("parquet")
+  # Arrow IPC stream: continuation marker, then the schema message.
+  if (length(body) >= 4L && identical(as.integer(body[1:4]), c(255L, 255L, 255L, 255L))) {
+    return("arrow")
+  }
+  if (length(body)) {
+    ws <- as.raw(c(0x20, 0x09, 0x0a, 0x0d))
+    keep <- !(body %in% ws)
+    if (any(keep) && body[keep][1L] %in% charToRaw("{[")) return("json")
+  }
+  if (is.character(requested) && length(requested) == 1L && !is.na(requested) && nzchar(requested)) {
+    requested
+  } else {
+    ""
+  }
+}
+
+# Skip httr2's content-type check when the type is missing. A present type is
+# still checked, so an HTML error page does not get parsed as JSON.
+.eolas_resp_json <- function(resp, simplifyVector = FALSE) {
+  httr2::resp_body_json(
+    resp,
+    check_type = nzchar(.eolas_content_type(resp)),
+    simplifyVector = simplifyVector
+  )
+}
+
+# httr2's header parser warns ("unable to translate" / "input string is
+# invalid") on the same Latin-1 byte we then decode ourselves.
+.eolas_muffle_header_warnings <- function(expr) {
+  withCallingHandlers(force(expr), warning = function(w) {
+    msg <- conditionMessage(w)
+    if (grepl("unable to translate|input string [0-9]+ is invalid", msg)) {
+      invokeRestart("muffleWarning")
+    }
+  })
+}
+
 eolas_http_perform <- function(req) {
-  .eolas_follow_redirects(req, function(r) httr2::req_perform(.eolas_with_retry(r)))
+  .eolas_follow_redirects(req, function(r) {
+    .eolas_runtime$header_raw <- raw()
+    resp <- .eolas_muffle_header_warnings(httr2::req_perform(.eolas_with_retry(r)))
+    .eolas_restore_response_headers(resp)
+  })
 }
 
 # Streaming counterpart of eolas_http_perform(): same redirect rule, no retry
 # (a partly read stream can't be replayed).
 .eolas_perform_connection <- function(req) {
-  .eolas_follow_redirects(req, function(r) httr2::req_perform_connection(r),
-    close_resp = function(resp) tryCatch(close(resp), error = function(e) NULL)
-  )
+  .eolas_follow_redirects(req, function(r) {
+    .eolas_runtime$header_raw <- raw()
+    resp <- .eolas_muffle_header_warnings(httr2::req_perform_connection(r))
+    .eolas_restore_response_headers(resp)
+  }, close_resp = function(resp) tryCatch(close(resp), error = function(e) NULL))
 }
 
 # Sanitise an error `detail` before it reaches cli_abort. A CF 5xx / origin error
@@ -291,7 +433,7 @@ eolas_check_status <- function(resp) {
   # resp_body_string() calls resp_body_raw() which cli_abort()s on 0-byte bodies,
   # producing a confusing internal traceback instead of a clear "retry" message.
   body <- tryCatch(
-    httr2::resp_body_json(resp),
+    .eolas_resp_json(resp),
     error = function(e) {
       tryCatch(
         list(detail = httr2::resp_body_string(resp)),
