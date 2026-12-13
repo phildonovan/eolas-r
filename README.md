@@ -7,7 +7,7 @@
 [![release](https://img.shields.io/github/v/tag/phildonovan/eolas-r?label=release)](https://github.com/phildonovan/eolas-r/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-R client for the [eolas.nz](https://eolas.nz) data API — 1,500+ official New Zealand datasets, geospatial layers included, plus OECD data for international comparisons, returned as tidy data frames (or `sf` objects for geospatial layers).
+R client for the [eolas.nz](https://eolas.nz) data API — about 2,200 official New Zealand datasets, geospatial layers included, plus OECD data for international comparisons, returned as tidy data frames (or `sf` objects for geospatial layers).
 
 _Coverage is New Zealand + OECD today. Australian sources are on the roadmap — not yet available; OECD data already includes Australia (and other OECD members) for cross-country comparisons._
 
@@ -217,6 +217,16 @@ eolas_download_bulk("treasury_fiscal_spending", path = "t.parquet")
 **Progress bars:** `eolas_get_local()` shows two phases in interactive sessions — a **download** byte bar while fetching from CDN, then a **read** spinner while Parquet/GeoParquet is loaded into a data frame or `sf` object (the read phase is often the slow part on multi-million-row geo datasets). Control with `progress = TRUE` (both), `FALSE` (neither), `"download"`, or `"read"`. Set `EOLAS_NO_PROGRESS=1` to suppress both in batch scripts. Cached files skip the download bar and print an informative message instead.
 
 Full docs: [docs.eolas.nz/bulk-downloads/](https://docs.eolas.nz/bulk-downloads/).
+
+## Freshness
+
+These are different things. `?eolas_freshness` is the short glossary.
+
+- `last_refreshed_at` — when eolas last wrote the table.
+- `data_max_date` — the latest observation (the newest data-point date).
+- `refresh_cadence` — how often the source publishes, not the pipeline schedule.
+- `observation_frequency` — the time grain of the rows (daily, monthly, …).
+- bulk `freshness` (`"auto"`, `"monthly"`, `"current"`) — which snapshot file to download, not how recent the rows are.
 
 ## Sync — always-fresh local copy
 

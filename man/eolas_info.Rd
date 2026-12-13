@@ -14,6 +14,9 @@ eolas_info(name, base_url = EOLAS_BASE_URL)
 \value{
 A one-row tibble with dataset metadata.
 }
+\seealso{
+\link{eolas_freshness}
+}
 \description{
 Get metadata for a single dataset
 }

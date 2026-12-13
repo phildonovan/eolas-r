@@ -90,6 +90,11 @@ A \code{eolas_dataset} tibble with \code{date} coerced to \code{Date}, or an
 \code{sf} object when geometry is present and conversion is enabled. Table and
 column metadata are attached as attributes (not printed by default).
 }
+\seealso{
+\link{eolas_freshness} for last updated, latest observation,
+\code{refresh_cadence}, \code{observation_frequency}, and the bulk \code{freshness}
+parameter.
+}
 \description{
 The generic workhorse -- use \code{\link[=eolas_get_statsnz]{eolas_get_statsnz()}}, \code{\link[=eolas_get_oecd]{eolas_get_oecd()}} etc. for
 source-tagged results and a nicer print output.

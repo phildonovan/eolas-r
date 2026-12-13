@@ -19,7 +19,10 @@ Returns the one-row metadata tibble attached by \code{\link[=eolas_get]{eolas_ge
 \code{\link[=eolas_get_local]{eolas_get_local()}}, and source-specific getters -- title, description,
 licence, refresh cadence, and provenance fields. The full \code{description}
 is available here but is \strong{not} printed by default; call this accessor
-when you need the prose.
+when you need the prose. Freshness fields are defined in \link{eolas_freshness}.
+}
+\seealso{
+\link{eolas_freshness}
 }
 \examples{
 \dontrun{
